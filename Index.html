@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Inventory Manager</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { background: #2c3e50; color: white; padding: 20px; border-radius: 5px; margin-bottom: 20px; }
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        button { padding: 10px 20px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #2980b9; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background: #f2f2f2; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+        .modal-content { background: white; margin: 100px auto; padding: 20px; width: 400px; border-radius: 5px; }
+        .form-group { margin-bottom: 15px; }
+        input { width: 100%; padding: 8px; margin-top: 5px; }
+        .low-stock { background: #ffe6e6; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📦 Simple Inventory Manager</h1>
+            <p>No installation required - works in your browser</p>
+        </div>
+        
+        <div class="controls">
+            <button onclick="addItem()">➕ Add Item</button>
+            <button onclick="editItem()">✏️ Edit</button>
+            <button onclick="deleteItem()">🗑️ Delete</button>
+            <button onclick="exportExcel()">📊 Export Excel</button>
+            <button onclick="importExcel()">📂 Import Excel</button>
+            <button onclick="saveLocal()">💾 Save Locally</button>
+            <button onclick="loadLocal()">📂 Load Saved</button>
+        </div>
+        
+        <table id="inventoryTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Item Name</th>
+                    <th>Category</th>
+                    <th>Quantity</th>
+                    <th>Price</th>
+                    <th>Total Value</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <!-- Items will appear here -->
+            </tbody>
+        </table>
+        
+        <div style="margin-top: 20px; padding: 10px; background: #f9f9f9; border-radius: 5px;">
+            <strong>Summary:</strong>
+            <span id="summary">Total Items: 0 | Total Value: $0.00</span>
+        </div>
+    </div>
+    
+    <!-- Add/Edit Modal -->
+    <div id="itemModal" class="modal">
+        <div class="modal-content">
+            <h3 id="modalTitle">Add Item</h3>
+            <div class="form-group">
+                <label>Item Name:</label>
+                <input type="text" id="itemName">
+            </div>
+            <div class="form-group">
+                <label>Category:</label>
+                <input type="text" id="itemCategory" value="General">
+            </div>
+            <div class="form-group">
+                <label>Quantity:</label>
+                <input type="number" id="itemQty" value="0">
+            </div>
+            <div class="form-group">
+                <label>Price ($):</label>
+                <input type="number" id="itemPrice" value="0.00" step="0.01">
+            </div>
+            <div class="form-group">
+                <label>Minimum Stock:</label>
+                <input type="number" id="itemMinStock" value="10">
+            </div>
+            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                <button onclick="saveItem()" style="background: #27ae60;">Save</button>
+                <button onclick="closeModal()" style="background: #e74c3c;">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let inventory = [];
+        let editingIndex = -1;
+        
+        // Sample data
+        inventory = [
+            { id: 1, name: "Laptop", category: "Electronics", qty: 15, price: 999.99, minStock: 5 },
+            { id: 2, name: "Mouse", category: "Electronics", qty: 45, price: 25.50, minStock: 20 },
+            { id: 3, name: "Desk Chair", category: "Furniture", qty: 8, price: 199.99, minStock: 10 },
+            { id: 4, name: "Notebooks", category: "Stationery", qty: 200, price: 2.99, minStock: 100 }
+        ];
+        
+        function renderTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            
+            let totalValue = 0;
+            
+            inventory.forEach((item, index) => {
+                const total = item.qty * item.price;
+                totalValue += total;
+                
+                const status = item.qty === 0 ? 'Out of Stock' : 
+                              item.qty <= item.minStock ? 'Low Stock' : 'In Stock';
+                
+                const row = document.createElement('tr');
+                if (item.qty <= item.minStock) row.className = 'low-stock';
+                
+                row.innerHTML = `
+                    <td>${item.id}</td>
+                    <td>${item.name}</td>
+                    <td>${item.category}</td>
+                    <td>${item.qty}</td>
+                    <td>$${item.price.toFixed(2)}</td>
+                    <td>$${total.toFixed(2)}</td>
+                    <td>${status}</td>
+                `;
+                
+                row.onclick = () => selectRow(row, index);
+                tbody.appendChild(row);
+            });
+            
+            document.getElementById('summary').textContent = 
+                `Total Items: ${inventory.length} | Total Value: $${totalValue.toFixed(2)}`;
+        }
+        
+        function selectRow(row, index) {
+            // Remove selection from all rows
+            document.querySelectorAll('tr').forEach(r => r.style.background = '');
+            // Highlight selected row
+            row.style.background = '#e3f2fd';
+            editingIndex = index;
+        }
+        
+        function addItem() {
+            document.getElementById('modalTitle').textContent = 'Add Item';
+            clearForm();
+            editingIndex = -1;
+            document.getElementById('itemModal').style.display = 'block';
+        }
+        
+        function editItem() {
+            if (editingIndex === -1) {
+                alert('Please select an item to edit');
+                return;
+            }
+            
+            const item = inventory[editingIndex];
+            document.getElementById('modalTitle').textContent = 'Edit Item';
+            document.getElementById('itemName').value = item.name;
+            document.getElementById('itemCategory').value = item.category;
+            document.getElementById('itemQty').value = item.qty;
+            document.getElementById('itemPrice').value = item.price;
+            document.getElementById('itemMinStock').value = item.minStock;
+            
+            document.getElementById('itemModal').style.display = 'block';
+        }
+        
+        function deleteItem() {
+            if (editingIndex === -1) {
+                alert('Please select an item to delete');
+                return;
+            }
+            
+            if (confirm('Delete this item?')) {
+                inventory.splice(editingIndex, 1);
+                editingIndex = -1;
+                renderTable();
+            }
+        }
+        
+        function saveItem() {
+            const name = document.getElementById('itemName').value;
+            const category = document.getElementById('itemCategory').value;
+            const qty = parseInt(document.getElementById('itemQty').value);
+            const price = parseFloat(document.getElementById('itemPrice').value);
+            const minStock = parseInt(document.getElementById('itemMinStock').value);
+            
+            if (!name) {
+                alert('Item name is required');
+                return;
+            }
+            
+            if (editingIndex === -1) {
+                // Add new item
+                const newId = inventory.length > 0 ? Math.max(...inventory.map(i => i.id)) + 1 : 1;
+                inventory.push({
+                    id: newId,
+                    name: name,
+                    category: category,
+                    qty: qty,
+                    price: price,
+                    minStock: minStock
+                });
+            } else {
+                // Update existing
+                inventory[editingIndex] = {
+                    ...inventory[editingIndex],
+                    name: name,
+                    category: category,
+                    qty: qty,
+                    price: price,
+                    minStock: minStock
+                };
+            }
+            
+            closeModal();
+            renderTable();
+        }
+        
+        function closeModal() {
+            document.getElementById('itemModal').style.display = 'none';
+        }
+        
+        function clearForm() {
+            document.getElementById('itemName').value = '';
+            document.getElementById('itemCategory').value = 'General';
+            document.getElementById('itemQty').value = '0';
+            document.getElementById('itemPrice').value = '0.00';
+            document.getElementById('itemMinStock').value = '10';
+        }
+        
+        function exportExcel() {
+            // Create CSV content
+            let csv = 'ID,Item Name,Category,Quantity,Price,Min Stock,Total Value\n';
+            
+            inventory.forEach(item => {
+                const total = item.qty * item.price;
+                csv += `${item.id},${item.name},${item.category},${item.qty},${item.price},${item.minStock},${total}\n`;
+            });
+            
+            // Create download link
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'inventory.csv';
+            a.click();
+            
+            alert('Inventory exported as CSV (open in Excel)');
+        }
+        
+        function importExcel() {
+            alert('To import Excel:\n1. Save your Excel file as CSV\n2. Open in Notepad\n3. Copy the data\n4. Contact for import feature');
+        }
+        
+        function saveLocal() {
+            localStorage.setItem('inventoryData', JSON.stringify(inventory));
+            alert('Data saved to browser storage!');
+        }
+        
+        function loadLocal() {
+            const saved = localStorage.getItem('inventoryData');
+            if (saved) {
+                inventory = JSON.parse(saved);
+                renderTable();
+                alert('Data loaded from browser storage!');
+            } else {
+                alert('No saved data found');
+            }
+        }
+        
+        // Initialize
+        renderTable();
+        
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('itemModal');
+            if (event.target === modal) {
+                closeModal();
+            }
+        };
+    </script>
+</body>
+</html>
